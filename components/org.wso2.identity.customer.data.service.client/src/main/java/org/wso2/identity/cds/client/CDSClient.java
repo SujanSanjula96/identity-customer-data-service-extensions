@@ -29,6 +29,7 @@ import org.apache.http.client.methods.HttpPost;
 import org.apache.http.entity.StringEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.wso2.carbon.identity.organization.management.service.exception.OrganizationManagementException;
+import org.wso2.identity.cds.client.CDSSyncAuditLogger.SyncRecord;
 import org.wso2.identity.cds.client.exception.CDSClientException;
 import org.wso2.identity.cds.client.exception.CDSException;
 import org.wso2.identity.cds.client.exception.CDSServerException;
@@ -83,6 +84,12 @@ public class CDSClient {
     private static final String CDS_NOT_ENABLED_ERROR_CODE = "CDS-16001";
     private static final String SERVICE_CREDENTIALS_NOT_CONFIGURED_ERROR_CODE = "CDS-16004";
     private static final String USER_ID = "userId";
+    private static final String IDENTITY_DATA_SYNC = "identity-data-sync";
+    private static final String PROFILE_SYNC = "profile-sync";
+    private static final String PROFILE_SCHEMA_SYNC = "profile-schema-sync";
+    private static final String ORGANIZATION_SYNC = "organization-sync";
+    private static final String CONFIG_SYNC = "config-sync";
+    private static final String SERVICE_CREDENTIALS_SYNC = "service-credentials-sync";
     // The syncs of these user events are sent again once when they fail without a response or with a 5xx status.
     // CDS cannot recover them from a later event: a lost delete, for example, leaves the profile of the deleted
     // user in CDS. CDS applies them by user ID, so a sync that CDS already applied is safe to send again.
@@ -94,15 +101,21 @@ public class CDSClient {
     // Trigger identity data sync in CDS
     public static void triggerIdentityDataSync(String event, Map<String, Object> payload, String tenant) {
         payload.put(EVENT, event);
+        SyncRecord audit = CDSSyncAuditLogger.ofUser(IDENTITY_DATA_SYNC, event, tenant, payload.get(USER_ID));
         try {
             String json = MAPPER.writeValueAsString(payload);
             String url = buildProfileSyncAPI(tenant);
-            sendUserSync(url, json, tenant, "identity-data-sync", event, payload.get(USER_ID));
+            sendUserSync(url, json, tenant, IDENTITY_DATA_SYNC, event, payload.get(USER_ID), audit);
+        } catch (JsonProcessingException e) {
+            log.warn("I/O error while triggering CDD identity data sync. tenant="
+                    + Utils.sanitizeForLog(tenant), e);
+            audit.notSent(CDSSyncAuditLogger.PAYLOAD_NOT_SERIALIZED);
         } catch (IOException e) {
             log.warn("I/O error while triggering CDD identity data sync. tenant="
                     + Utils.sanitizeForLog(tenant), e);
         } catch (OrganizationManagementException e) {
             logUnresolvedPath("identity data sync", tenant, e);
+            audit.notSent(CDSSyncAuditLogger.ORGANIZATION_NOT_RESOLVED);
         }
     }
 
@@ -110,44 +123,64 @@ public class CDSClient {
     public static void triggerProfileSync(String event, Map<String, Object> payload, String tenant) {
 
         payload.put(EVENT, event);
+        SyncRecord audit = CDSSyncAuditLogger.ofUser(PROFILE_SYNC, event, tenant, payload.get(USER_ID));
         try {
             String json = MAPPER.writeValueAsString(payload);
             String url = buildProfileSyncAPI(tenant);
-            sendUserSync(url, json, tenant, "profile-sync", event, payload.get(USER_ID));
+            sendUserSync(url, json, tenant, PROFILE_SYNC, event, payload.get(USER_ID), audit);
+        } catch (JsonProcessingException e) {
+            log.warn("I/O error while triggering CDD profile sync. tenant="
+                    + Utils.sanitizeForLog(tenant), e);
+            audit.notSent(CDSSyncAuditLogger.PAYLOAD_NOT_SERIALIZED);
         } catch (IOException e) {
             log.warn("I/O error while triggering CDD profile sync. tenant="
                     + Utils.sanitizeForLog(tenant), e);
         } catch (OrganizationManagementException e) {
             logUnresolvedPath("profile sync", tenant, e);
+            audit.notSent(CDSSyncAuditLogger.ORGANIZATION_NOT_RESOLVED);
         }
     }
 
     public static void triggerProfileSchemasync(Map<String, Object> payload, String tenant) {
+        SyncRecord audit = CDSSyncAuditLogger.ofOrganization(PROFILE_SCHEMA_SYNC, stringValue(payload.get(EVENT)),
+                tenant, null);
         try {
             String json = MAPPER.writeValueAsString(payload);
             String url = buildProfileSchemaSyncAPI(tenant);
-            doPost(url, json, tenant, "profile-schema-sync");
+            doPost(url, json, tenant, PROFILE_SCHEMA_SYNC, audit);
+        } catch (JsonProcessingException e) {
+            log.warn("I/O error while triggering CDD profile schema sync. tenant="
+                    + Utils.sanitizeForLog(tenant), e);
+            audit.notSent(CDSSyncAuditLogger.PAYLOAD_NOT_SERIALIZED);
         } catch (IOException e) {
             log.warn("I/O error while triggering CDD profile schema sync. tenant="
                     + Utils.sanitizeForLog(tenant), e);
         } catch (OrganizationManagementException e) {
             logUnresolvedPath("profile schema sync", tenant, e);
+            audit.notSent(CDSSyncAuditLogger.ORGANIZATION_NOT_RESOLVED);
         }
     }
 
     // Trigger organization sync in CDS
     public static void triggerOrganizationSync(Map<String, Object> payload, String tenant) {
 
+        SyncRecord audit = CDSSyncAuditLogger.ofOrganization(ORGANIZATION_SYNC, stringValue(payload.get(EVENT)),
+                tenant, stringValue(payload.get(ORG_ID)));
         try {
             String json = MAPPER.writeValueAsString(payload);
             String url = String.format(ORGANIZATION_SYNC_API, Utils.getCDSServiceURL(),
                     OrganizationPathResolver.pathOf(tenant));
-            doPost(url, json, tenant, "organization-sync");
+            doPost(url, json, tenant, ORGANIZATION_SYNC, audit);
+        } catch (JsonProcessingException e) {
+            log.warn("I/O error while triggering CDD organization sync. tenant="
+                    + Utils.sanitizeForLog(tenant), e);
+            audit.notSent(CDSSyncAuditLogger.PAYLOAD_NOT_SERIALIZED);
         } catch (IOException e) {
             log.warn("I/O error while triggering CDD organization sync. tenant="
                     + Utils.sanitizeForLog(tenant), e);
         } catch (OrganizationManagementException e) {
             logUnresolvedPath("organization sync", tenant, e);
+            audit.notSent(CDSSyncAuditLogger.ORGANIZATION_NOT_RESOLVED);
         }
     }
 
@@ -155,6 +188,11 @@ public class CDSClient {
 
         log.error("Could not resolve the CDD path of the organization for tenant: " +
                 Utils.sanitizeForLog(tenant) + ". The CDD " + operation + " is not sent.", e);
+    }
+
+    private static String stringValue(Object value) {
+
+        return value == null ? null : value.toString();
     }
 
     /**
@@ -168,9 +206,12 @@ public class CDSClient {
      */
     public static void updateCDSConfig(String tenant, boolean cdsEnabled) throws CDSException {
 
+        SyncRecord audit = CDSSyncAuditLogger.ofOrganization(CONFIG_SYNC, null, tenant, null)
+                .with(CDSSyncAuditLogger.ENABLED, cdsEnabled);
         String serviceURL = Utils.getCDSServiceURL();
         String credentials = Utils.getBase64EncodedCredentials();
         if (StringUtils.isBlank(serviceURL) || StringUtils.isBlank(credentials)) {
+            audit.notSent(CDSSyncAuditLogger.NOT_CONFIGURED);
             String error = "The Customer Data Directory is not configured.";
             throw new CDSServerException(error, error, null);
         }
@@ -189,6 +230,7 @@ public class CDSClient {
             try (CloseableHttpResponse response = client.execute(httpPost)) {
                 int statusCode = response.getStatusLine().getStatusCode();
                 if (statusCode == HTTP_OK) {
+                    audit.succeeded(statusCode, 1);
                     if (log.isDebugEnabled()) {
                         log.debug("CDD config update succeeded for tenant: " + sanitizedTenant);
                     }
@@ -201,6 +243,7 @@ public class CDSClient {
                             StandardCharsets.UTF_8);
                 }
                 CdsError cdsError = parseCdsError(responseBody);
+                audit.failed(statusCode, cdsError.code, 1);
                 String description = String.format("The Customer Data Directory returned status %d, code %s: %s",
                         statusCode, cdsError.code, cdsError.description);
                 if (statusCode >= HTTP_CLIENT_ERROR_MIN && statusCode < HTTP_SERVER_ERROR_MIN) {
@@ -209,6 +252,7 @@ public class CDSClient {
                 throw new CDSServerException(cdsError.message, description, cdsError.code);
             }
         } catch (IOException e) {
+            audit.failed(e, 1);
             log.warn("I/O error while updating the CDD config. tenant=" + sanitizedTenant, e);
             throw new CDSServerException("The Customer Data Directory cannot be reached.",
                     "An I/O error occurred while the CDD configuration was sent.", null, e);
@@ -216,12 +260,20 @@ public class CDSClient {
     }
 
     // Execute HTTP POST request to CDS
-    private static void doPost(String url, String jsonBody, String tenant, String operation) throws IOException {
+    private static void doPost(String url, String jsonBody, String tenant, String operation, SyncRecord audit)
+            throws IOException {
 
         String sanitizedTenant = Utils.sanitizeForLog(tenant);
-        PostResult result = post(url, jsonBody);
+        PostResult result;
+        try {
+            result = post(url, jsonBody);
+        } catch (IOException e) {
+            audit.failed(e, 1);
+            throw e;
+        }
 
         if (result.succeeded()) {
+            audit.succeeded(result.statusCode, 1);
             if (log.isDebugEnabled()) {
                 log.debug("CDD " + Utils.sanitizeForLog(operation) + " succeeded for tenant: " +
                         sanitizedTenant);
@@ -230,6 +282,7 @@ public class CDSClient {
         }
 
         if (result.isCdsNotEnabled()) {
+            audit.skipped(result.statusCode, result.cdsError.code, 1);
             if (log.isDebugEnabled()) {
                 log.debug("CDD " + Utils.sanitizeForLog(operation) + " skipped as CDD is not enabled for " +
                         "tenant: " + sanitizedTenant);
@@ -237,6 +290,7 @@ public class CDSClient {
             return;
         }
 
+        audit.failed(result.statusCode, result.cdsError.code, 1);
         log.warn(String.format("CDD %s failed for tenant=%s with status=%d, code=%s, message=%s, " +
                         "description=%s",
                 Utils.sanitizeForLog(operation),
@@ -258,13 +312,14 @@ public class CDSClient {
      * @param operation Name of the sync, for the logs.
      * @param event     Name of the user event.
      * @param userId    ID of the user, for the logs.
+     * @param audit     Audit record of the sync, which is written once, with the result of the last attempt.
      * @throws IOException If the sync of an event that is not retried cannot be sent.
      */
     private static void sendUserSync(String url, String jsonBody, String tenant, String operation, String event,
-                                     Object userId) throws IOException {
+                                     Object userId, SyncRecord audit) throws IOException {
 
         if (!RETRIED_USER_EVENTS.contains(event)) {
-            doPost(url, jsonBody, tenant, operation);
+            doPost(url, jsonBody, tenant, operation, audit);
             return;
         }
 
@@ -273,10 +328,19 @@ public class CDSClient {
         String sanitizedTenant = Utils.sanitizeForLog(tenant);
         String sanitizedEvent = Utils.sanitizeForLog(event);
         List<String> failures = new ArrayList<>();
+        PostResult lastResult = null;
+        IOException lastError = null;
         for (int attempt = 1; attempt <= USER_SYNC_MAX_ATTEMPTS; attempt++) {
             try {
                 PostResult result = post(url, jsonBody);
+                lastResult = result;
+                lastError = null;
                 if (result.succeeded() || result.isCdsNotEnabled()) {
+                    if (result.succeeded()) {
+                        audit.succeeded(result.statusCode, attempt);
+                    } else {
+                        audit.skipped(result.statusCode, result.cdsError.code, attempt);
+                    }
                     if (log.isDebugEnabled()) {
                         log.debug(String.format("CDD %s of event %s for user: %s, tenant: %s %s on attempt %d.",
                                 sanitizedOperation, sanitizedEvent, sanitizedUserId, sanitizedTenant,
@@ -286,6 +350,7 @@ public class CDSClient {
                 }
                 if (!result.isServerError()) {
                     // CDS refused the sync, so sending it again would fail the same way.
+                    audit.failed(result.statusCode, result.cdsError.code, attempt);
                     log.warn(String.format("CDD %s failed for user: %s, tenant: %s, event: %s. The change is not " +
                                     "synced to CDD. status=%d, code=%s, message=%s, description=%s",
                             sanitizedOperation, sanitizedUserId, sanitizedTenant, sanitizedEvent,
@@ -296,6 +361,8 @@ public class CDSClient {
                 }
                 failures.add("status " + result.statusCode + ", code " + Utils.sanitizeForLog(result.cdsError.code));
             } catch (IOException e) {
+                lastResult = null;
+                lastError = e;
                 failures.add(Utils.sanitizeForLog(e.getClass().getSimpleName() + ": " + e.getMessage()));
             }
             if (attempt < USER_SYNC_MAX_ATTEMPTS && log.isDebugEnabled()) {
@@ -303,6 +370,11 @@ public class CDSClient {
                         sanitizedOperation, sanitizedEvent, sanitizedUserId, sanitizedTenant,
                         failures.get(failures.size() - 1)));
             }
+        }
+        if (lastResult != null) {
+            audit.failed(lastResult.statusCode, lastResult.cdsError.code, USER_SYNC_MAX_ATTEMPTS);
+        } else {
+            audit.failed(lastError, USER_SYNC_MAX_ATTEMPTS);
         }
         log.warn(String.format("CDD %s failed for user: %s, tenant: %s, event: %s, after %d attempts (%s). " +
                         "The change is not synced to CDD.", sanitizedOperation, sanitizedUserId, sanitizedTenant,
@@ -367,9 +439,12 @@ public class CDSClient {
     public static boolean syncServiceCredentials(String tenant, String orgId, String clientId, String clientSecret)
             throws CDSException {
 
+        SyncRecord audit = CDSSyncAuditLogger.ofOrganization(SERVICE_CREDENTIALS_SYNC, SERVICE_CREDENTIALS_UPDATED,
+                tenant, orgId);
         String serviceURL = Utils.getCDSServiceURL();
         String credentials = Utils.getBase64EncodedCredentials();
         if (StringUtils.isBlank(serviceURL) || StringUtils.isBlank(credentials)) {
+            audit.notSent(CDSSyncAuditLogger.NOT_CONFIGURED);
             String error = "The Customer Data Directory is not configured.";
             throw new CDSServerException(error, error, null);
         }
@@ -392,6 +467,7 @@ public class CDSClient {
             try (CloseableHttpResponse response = client.execute(httpPost)) {
                 int statusCode = response.getStatusLine().getStatusCode();
                 if (statusCode == HTTP_OK || statusCode == HTTP_NO_CONTENT) {
+                    audit.succeeded(statusCode, 1);
                     if (log.isDebugEnabled()) {
                         log.debug("CDD service credentials sync succeeded for tenant: " + sanitizedTenant);
                     }
@@ -399,6 +475,7 @@ public class CDSClient {
                 }
                 if (statusCode == HTTP_NOT_FOUND || statusCode == HTTP_METHOD_NOT_ALLOWED) {
                     // A CDS without the endpoint uses its configured client.
+                    audit.skipped(statusCode, null, 1);
                     return false;
                 }
 
@@ -410,8 +487,10 @@ public class CDSClient {
                 CdsError cdsError = parseCdsError(responseBody);
                 if (statusCode == HTTP_BAD_REQUEST && SERVICE_CREDENTIALS_NOT_CONFIGURED_ERROR_CODE.equals(
                         cdsError.code)) {
+                    audit.skipped(statusCode, cdsError.code, 1);
                     return false;
                 }
+                audit.failed(statusCode, cdsError.code, 1);
                 String description = String.format("The Customer Data Directory returned status %d, code %s: %s",
                         statusCode, cdsError.code, cdsError.description);
                 if (statusCode >= HTTP_CLIENT_ERROR_MIN && statusCode < HTTP_SERVER_ERROR_MIN) {
@@ -420,6 +499,7 @@ public class CDSClient {
                 throw new CDSServerException(cdsError.message, description, cdsError.code);
             }
         } catch (IOException e) {
+            audit.failed(e, 1);
             log.warn("I/O error while syncing the CDD service credentials. tenant=" + sanitizedTenant, e);
             throw new CDSServerException("The Customer Data Directory cannot be reached.",
                     "An I/O error occurred while the service credentials were sent.", null, e);
