@@ -43,7 +43,7 @@ public class CDSClientServiceComponent {
     protected void activate(ComponentContext context) {
 
         String syncTarget = Utils.describeSyncTarget();
-        if (syncTarget != null && LOG.isDebugEnabled()) {
+        if (syncTarget != null) {
             LOG.debug(syncTarget);
         }
         if (LOG.isDebugEnabled()) {
