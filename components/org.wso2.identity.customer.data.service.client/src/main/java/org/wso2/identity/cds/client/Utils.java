@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2026, WSO2 LLC. (http://www.wso2.com).
+ * Copyright (c) (2025-2026), Choreo Labs LLC. (https://choreolabs.com).
  *
- * WSO2 LLC. licenses this file to you under the Apache License,
+ * Choreo Labs licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
  * in compliance with the License.
  * You may obtain a copy of the License at
@@ -19,33 +19,121 @@
 package org.wso2.identity.cds.client;
 
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.wso2.carbon.identity.core.util.IdentityUtil;
 import org.wso2.securevault.SecretResolver;
 import org.wso2.securevault.SecretResolverFactory;
 import org.wso2.securevault.commons.MiscellaneousUtil;
 
+import java.net.InetAddress;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 
 /**
  * This class contains utility methods for the Customer Data Management Service client.
  */
 public class Utils {
 
+    private static final Log LOG = LogFactory.getLog(Utils.class);
     private static final String SERVER_URL = "CustomerDataService.ServerURL";
     private static final String SYNC_URL = "CustomerDataService.SyncURL";
+    private static final String HTTPS = "https";
+    private static final String HTTP = "http";
+    private static final String LOCALHOST = "localhost";
+    private static final Pattern IPV4_LITERAL = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
+    private static final AtomicReference<String> REPORTED_SERVICE_URL = new AtomicReference<>();
 
     /**
-     * The URL the Identity Server calls CDD on: [customer_data_service] sync_url, the sync port of CDD, or
-     * server_url when sync_url is not set, for a CDD that serves the sync endpoints on its public port.
+     * The URL the Identity Server calls CDD on: [customer_data_service] sync_url, or server_url when sync_url is not
+     * set.
      *
-     * @return The URL of CDD for the calls of the Identity Server.
+     * @return The CDD URL, or null if it is not configured correctly.
      */
     public static String getCDSServiceURL() {
 
-        String syncURL = StringUtils.trimToNull(IdentityUtil.getProperty(SYNC_URL));
-        return syncURL != null ? syncURL : IdentityUtil.getProperty(SERVER_URL);
+        String serviceURL = StringUtils.trimToNull(IdentityUtil.getProperty(SYNC_URL));
+        if (serviceURL == null) {
+            serviceURL = StringUtils.trimToNull(IdentityUtil.getProperty(SERVER_URL));
+        }
+        if (serviceURL == null) {
+            return null;
+        }
+        return isAllowedServiceURL(serviceURL) ? serviceURL : null;
+    }
+
+    /**
+     * Check that the CDD URL uses HTTPS. HTTP is accepted for localhost.
+     *
+     * @param serviceURL The configured CDD URL.
+     * @return true if the URL can be used.
+     */
+    static boolean isAllowedServiceURL(String serviceURL) {
+
+        URI uri;
+        try {
+            uri = new URI(serviceURL);
+        } catch (URISyntaxException e) {
+            reportOnce(serviceURL, true, "The CDD service URL is not a valid URL.");
+            return false;
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (HTTPS.equalsIgnoreCase(scheme) && StringUtils.isNotBlank(host)) {
+            return true;
+        }
+        if (HTTP.equalsIgnoreCase(scheme) && isLoopbackHost(host)) {
+            reportOnce(serviceURL, false, "The CDD service URL uses HTTP. Use HTTPS when CDD is not on localhost.");
+            return true;
+        }
+        reportOnce(serviceURL, true, "The CDD service URL must use HTTPS.");
+        return false;
+    }
+
+    /**
+     * Check if a host is localhost, 127.0.0.0/8 or ::1.
+     *
+     * @param host Host of the URL.
+     * @return true for a loopback host.
+     */
+    static boolean isLoopbackHost(String host) {
+
+        if (StringUtils.isBlank(host)) {
+            return false;
+        }
+        String address = host;
+        if (address.startsWith("[") && address.endsWith("]")) {
+            address = address.substring(1, address.length() - 1);
+        }
+        if (LOCALHOST.equalsIgnoreCase(address)) {
+            return true;
+        }
+        if (!IPV4_LITERAL.matcher(address).matches() && !address.contains(":")) {
+            return false;
+        }
+        try {
+            return InetAddress.getByName(address).isLoopbackAddress();
+        } catch (UnknownHostException e) {
+            return false;
+        }
+    }
+
+    private static void reportOnce(String serviceURL, boolean error, String message) {
+
+        if (serviceURL.equals(REPORTED_SERVICE_URL.getAndSet(serviceURL))) {
+            return;
+        }
+        if (error) {
+            LOG.error(message);
+        } else {
+            LOG.warn(message);
+        }
     }
 
     /**
