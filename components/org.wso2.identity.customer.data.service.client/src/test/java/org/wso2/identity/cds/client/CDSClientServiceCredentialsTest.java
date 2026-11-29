@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2026, WSO2 LLC. (http://www.wso2.com).
+ * Copyright (c) 2026, Choreo Labs LLC. (https://choreolabs.com).
  *
- * WSO2 LLC. licenses this file to you under the Apache License,
+ * Choreo Labs licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
  * in compliance with the License.
  * You may obtain a copy of the License at
@@ -24,6 +24,7 @@ import org.mockito.Mockito;
 import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
+import org.wso2.carbon.identity.core.util.IdentityUtil;
 import org.wso2.identity.cds.client.exception.CDSClientException;
 import org.wso2.identity.cds.client.exception.CDSException;
 import org.wso2.identity.cds.client.exception.CDSServerException;
@@ -36,6 +37,7 @@ import java.nio.charset.StandardCharsets;
 import static org.mockito.Mockito.mockStatic;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
+import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertTrue;
 import static org.testng.Assert.fail;
 
@@ -55,16 +57,29 @@ public class CDSClientServiceCredentialsTest {
     private String requestMethod;
     private String requestBody;
     private String requestAuthorization;
+    private String redirectLocation;
+    private String redirectedAuthorization;
 
     @BeforeMethod
     public void setUp() throws IOException {
 
+        requestBody = null;
+        redirectLocation = null;
+        redirectedAuthorization = null;
         cds = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        cds.createContext("/elsewhere", exchange -> {
+            redirectedAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
         cds.createContext(PATH, exchange -> {
             requestMethod = exchange.getRequestMethod();
             requestAuthorization = exchange.getRequestHeaders().getFirst("Authorization");
             requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             byte[] body = responseBody.getBytes(StandardCharsets.UTF_8);
+            if (redirectLocation != null) {
+                exchange.getResponseHeaders().add("Location", redirectLocation);
+            }
             exchange.sendResponseHeaders(status, body.length == 0 ? -1 : body.length);
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write(body);
@@ -131,6 +146,38 @@ public class CDSClientServiceCredentialsTest {
             assertFalse(e.getDescription().contains("wrong-secret"));
         } catch (CDSException e) {
             fail("Expected a CDSClientException, got " + e);
+        }
+    }
+
+    @Test
+    public void testSyncDoesNotFollowARedirect() {
+
+        redirectLocation = "http://127.0.0.1:" + cds.getAddress().getPort() + "/elsewhere";
+        respond(303, "");
+        try {
+            CDSClient.syncServiceCredentials(TENANT, "acme-org-id", "acme-client", "acme-secret");
+            fail("Expected a CDSServerException.");
+        } catch (CDSServerException e) {
+            assertNull(redirectedAuthorization);
+        } catch (CDSException e) {
+            fail("Expected a CDSServerException, got " + e);
+        }
+    }
+
+    @Test
+    public void testSyncIsNotSentToAnHttpURLOfAnotherHost() {
+
+        utils.when(Utils::getCDSServiceURL).thenCallRealMethod();
+        try (MockedStatic<IdentityUtil> identityUtil = mockStatic(IdentityUtil.class)) {
+            identityUtil.when(() -> IdentityUtil.getProperty("CustomerDataService.ServerURL"))
+                    .thenReturn("http://cds.example.com:" + cds.getAddress().getPort());
+            CDSClient.syncServiceCredentials(TENANT, "acme-org-id", "acme-client", "acme-secret");
+            fail("Expected a CDSServerException.");
+        } catch (CDSServerException e) {
+            assertTrue(e.getMessage().contains("not configured correctly"));
+            assertNull(requestBody);
+        } catch (CDSException e) {
+            fail("Expected a CDSServerException, got " + e);
         }
     }
 

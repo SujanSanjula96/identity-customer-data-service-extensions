@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2026, WSO2 LLC. (http://www.wso2.com).
+ * Copyright (c) (2025-2026), Choreo Labs LLC. (https://choreolabs.com).
  *
- * WSO2 LLC. licenses this file to you under the Apache License,
+ * Choreo Labs licenses this file to you under the Apache License,
  * Version 2.0 (the "License"); you may not use this file except
  * in compliance with the License.
  * You may obtain a copy of the License at
@@ -142,7 +142,7 @@ public class AuthEventListener extends AbstractEventHandler {
                             cookieValue = extractCookieValue(cookieHeader, CDS_PROFILE_COOKIE);
                         }
                     }
-                    LOG.debug("Cookie captured during logout: " + cookieValue);
+                    LOG.debug("cds profile cookie captured during logout.");
 
                     Map<String, Object> profileSyncPayload = new HashMap<>();
                     profileSyncPayload.put(USER_ID, userId);
