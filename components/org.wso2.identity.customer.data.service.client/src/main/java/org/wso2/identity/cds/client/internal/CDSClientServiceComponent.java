@@ -43,8 +43,8 @@ public class CDSClientServiceComponent {
     protected void activate(ComponentContext context) {
 
         String syncTarget = Utils.describeSyncTarget();
-        if (syncTarget != null) {
-            LOG.info(syncTarget);
+        if (syncTarget != null && LOG.isDebugEnabled()) {
+            LOG.debug(syncTarget);
         }
         if (LOG.isDebugEnabled()) {
             LOG.debug("CDD client component is activated.");

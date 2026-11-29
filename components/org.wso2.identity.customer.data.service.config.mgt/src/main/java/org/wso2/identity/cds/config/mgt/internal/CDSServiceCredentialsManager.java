@@ -149,7 +149,9 @@ public class CDSServiceCredentialsManager {
             String clientSecret = getOAuthAdminService().updateAndRetrieveOauthSecretKey(clientId)
                     .getOauthConsumerSecret();
             if (CDSClient.syncServiceCredentials(tenantDomain, organizationId, clientId, clientSecret)) {
-                log.info("Sent the service credentials of tenant: " + sanitizedTenant + " to CDD.");
+                if (log.isDebugEnabled()) {
+                    log.debug("Sent the service credentials of tenant: " + sanitizedTenant + " to CDD.");
+                }
             } else if (log.isDebugEnabled()) {
                 log.debug("CDD stores no service credentials, so none are sent for tenant: " + sanitizedTenant);
             }
