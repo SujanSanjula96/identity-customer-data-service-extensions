@@ -50,7 +50,7 @@ public class IdentifyEventHandlerComponent {
         ctx.getBundleContext().registerService(AbstractEventHandler.class.getName(), claimEventHandler, null);
         OrganizationEventHandler organizationEventHandler = new OrganizationEventHandler();
         ctx.getBundleContext().registerService(AbstractEventHandler.class.getName(), organizationEventHandler, null);
-        log.debug("CDD EventHandlers activated successfully.");
+        log.info("[CDD-ACTIVATE] CDD EventHandlers activated successfully.");
     }
 
     @Deactivate

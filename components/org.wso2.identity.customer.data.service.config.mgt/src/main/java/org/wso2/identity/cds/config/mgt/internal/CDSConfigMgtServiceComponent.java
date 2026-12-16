@@ -49,9 +49,7 @@ public class CDSConfigMgtServiceComponent {
                 new CDSApplicationShareListener(), null);
         context.getBundleContext().registerService(AuthorizedAPIManagementListener.class.getName(),
                 new CDSAuthorizedAPIListener(), null);
-        if (LOG.isDebugEnabled()) {
-            LOG.debug("CDD config management component is activated.");
-        }
+        LOG.info("[CDD-ACTIVATE] CDD config management component is activated.");
     }
 
     @Deactivate

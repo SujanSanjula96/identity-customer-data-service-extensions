@@ -48,7 +48,7 @@ public class AuthListenerServiceComponent {
         AuthEventListener authEventListener = new AuthEventListener();
         context.getBundleContext().registerService(AbstractEventHandler.class.getName(), authEventListener,
                 null);
-        LOG.debug("CDD post authentication listener activated");
+        LOG.info("[CDD-ACTIVATE] CDD post authentication listener activated.");
     }
 
     @Deactivate
