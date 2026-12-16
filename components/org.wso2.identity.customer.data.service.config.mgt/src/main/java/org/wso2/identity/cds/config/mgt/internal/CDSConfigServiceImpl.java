@@ -19,6 +19,8 @@
 package org.wso2.identity.cds.config.mgt.internal;
 
 import org.apache.commons.lang.StringUtils;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.osgi.annotation.bundle.Capability;
 import org.wso2.carbon.context.PrivilegedCarbonContext;
 import org.wso2.carbon.identity.configuration.mgt.core.ConfigurationManager;
@@ -65,6 +67,8 @@ import static org.wso2.identity.cds.config.mgt.constant.CDSConfigMgtConstants.Er
 )
 public class CDSConfigServiceImpl implements CDSConfigService {
 
+    private static final Log LOG = LogFactory.getLog(CDSConfigServiceImpl.class);
+
     private static final String CDS_CONFIG_RESOURCE_TYPE = "CDS_CONFIGURATION";
     private static final String CDS_CONFIG_RESOURCE_NAME = "cds-config";
     private static final String CDS_CONFIG_ENABLED_ATTRIBUTE = "enabled";
@@ -79,8 +83,12 @@ public class CDSConfigServiceImpl implements CDSConfigService {
             return new CDSConfig(false);
         }
         try {
-            return new CDSConfig(getTenantCDSEnabled(getRootTenantDomain(tenantDomain)).orElse(false));
+            String rootTenantDomain = getRootTenantDomain(tenantDomain);
+            LOG.info("[CDD-CONFIG] Read the tenant config of " + rootTenantDomain + " for tenant " + tenantDomain);
+            return new CDSConfig(getTenantCDSEnabled(rootTenantDomain).orElse(false));
         } catch (OrganizationManagementException | ConfigurationManagementException e) {
+            LOG.info("[CDD-CONFIG] The tenant config of tenant " + tenantDomain + " cannot be read: " +
+                    e.getClass().getName() + ": " + e.getMessage());
             throw serverException(ERROR_CODE_CDS_CONFIG_RETRIEVE, e, Utils.sanitizeForLog(tenantDomain));
         }
     }
@@ -89,12 +97,20 @@ public class CDSConfigServiceImpl implements CDSConfigService {
     public boolean isCDSEnabled(String tenantDomain) throws CDSConfigMgtException {
 
         if (!Utils.isCDSEnabled()) {
+            LOG.info("[CDD-CONFIG] CDD is not enabled for tenant " + tenantDomain +
+                    ": CustomerDataService.Enable is not true on the server.");
             return false;
         }
-        if (!Boolean.parseBoolean(IdentityUtil.getProperty(CDS_TENANT_CONFIG_ENABLE_PROPERTY))) {
+        String tenantConfigEnable = IdentityUtil.getProperty(CDS_TENANT_CONFIG_ENABLE_PROPERTY);
+        if (!Boolean.parseBoolean(tenantConfigEnable)) {
+            LOG.info("[CDD-CONFIG] CDD is enabled for tenant " + tenantDomain + ": " +
+                    CDS_TENANT_CONFIG_ENABLE_PROPERTY + " is " + tenantConfigEnable +
+                    ", so the tenant config is not read.");
             return true;
         }
-        return getCDSConfig(tenantDomain).isEnabled();
+        boolean enabled = getCDSConfig(tenantDomain).isEnabled();
+        LOG.info("[CDD-CONFIG] CDD enabled for tenant " + tenantDomain + " from the tenant config: " + enabled);
+        return enabled;
     }
 
     @Override
@@ -143,6 +159,12 @@ public class CDSConfigServiceImpl implements CDSConfigService {
     private Optional<Boolean> getTenantCDSEnabled(String tenantDomain) throws ConfigurationManagementException {
 
         ConfigurationManager configurationManager = CDSConfigMgtDataHolder.getInstance().getConfigurationManager();
+        if (configurationManager == null) {
+            LOG.info("[CDD-CONFIG] ConfigurationManager is null: the tenant config of " + tenantDomain +
+                    " cannot be read.");
+            // Fails as before, when the null ConfigurationManager threw a NullPointerException here.
+            throw new IllegalStateException("ConfigurationManager is not available.");
+        }
         Resource resource;
         try {
             resource = configurationManager.getResourceByTenantId(IdentityTenantUtil.getTenantId(tenantDomain),
@@ -150,18 +172,26 @@ public class CDSConfigServiceImpl implements CDSConfigService {
         } catch (ConfigurationManagementException e) {
             if (ERROR_CODE_RESOURCE_DOES_NOT_EXISTS.getCode().equals(e.getErrorCode()) ||
                     ERROR_CODE_RESOURCE_TYPE_DOES_NOT_EXISTS.getCode().equals(e.getErrorCode())) {
+                LOG.info("[CDD-CONFIG] Tenant " + tenantDomain + " has no CDD config resource (" +
+                        e.getErrorCode() + "), so CDD is off for it.");
                 return Optional.empty();
             }
             throw e;
         }
         if (resource == null || resource.getAttributes() == null) {
+            LOG.info("[CDD-CONFIG] The CDD config resource of tenant " + tenantDomain + " is " +
+                    (resource == null ? "null" : "without attributes") + ", so CDD is off for it.");
             return Optional.empty();
         }
         for (Attribute attribute : resource.getAttributes()) {
             if (CDS_CONFIG_ENABLED_ATTRIBUTE.equals(attribute.getKey())) {
+                LOG.info("[CDD-CONFIG] The CDD config resource of tenant " + tenantDomain + " has enabled=" +
+                        attribute.getValue());
                 return Optional.of(Boolean.parseBoolean(attribute.getValue()));
             }
         }
+        LOG.info("[CDD-CONFIG] The CDD config resource of tenant " + tenantDomain +
+                " has no enabled attribute, so CDD is off for it.");
         return Optional.empty();
     }
 

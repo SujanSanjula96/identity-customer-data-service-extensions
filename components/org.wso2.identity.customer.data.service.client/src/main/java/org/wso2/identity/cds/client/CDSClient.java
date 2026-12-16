@@ -163,6 +163,7 @@ public class CDSClient {
                         SyncFailureLog.reasonOf(e), e);
                 return;
             }
+            log.info("[CDD-ORG-SYNC] " + target.describe("URL") + ": " + url);
             if (url == null) {
                 // Utils reports a CDD service URL that cannot be used once, so each sync is skipped at DEBUG.
                 if (log.isDebugEnabled()) {
@@ -189,9 +190,12 @@ public class CDSClient {
         try {
             result = post(url, json);
         } catch (IOException e) {
+            log.info("[CDD-ORG-SYNC] " + target.describe("I/O error") + ": " + e.getMessage());
             target.failed(SyncFailureLog.reasonOf(e), e);
             return;
         }
+        log.info("[CDD-ORG-SYNC] " + target.describe("response") + ": status " + result.statusCode +
+                (result.succeeded() ? "" : ", " + result.reason()));
         if (result.succeeded() || result.isCdsNotEnabled()) {
             target.debugDone(result, 1);
             return;

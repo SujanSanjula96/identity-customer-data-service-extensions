@@ -89,10 +89,14 @@ public class OrganizationEventHandler extends AbstractEventHandler {
         }
         String tenantDomain = IdentityTenantUtil.getTenantDomainFromContext();
         String orgId = resolveOrganizationId(event.getEventProperties());
+        LOG.info("[CDD-ORG-SYNC] Received event: " + event.getEventName() + ", org: " + orgId + ", tenant: " +
+                tenantDomain);
         if (!isCDSEnabled(tenantDomain, cdsEvent, orgId)) {
+            LOG.info("[CDD-ORG-SYNC] Not sent: CDD is not enabled. org: " + orgId + ", tenant: " + tenantDomain);
             return;
         }
         if (StringUtils.isBlank(orgId)) {
+            LOG.info("[CDD-ORG-SYNC] Not sent: the event has no org ID. tenant: " + tenantDomain);
             if (LOG.isDebugEnabled()) {
                 LOG.debug("Skipping the CDD organization sync of event " +
                         Utils.sanitizeForLog(event.getEventName()) + ", as the event has no organization ID.");
@@ -106,6 +110,7 @@ public class OrganizationEventHandler extends AbstractEventHandler {
             LOG.debug("Sending organization event " + cdsEvent + " for organization " + Utils.sanitizeForLog(orgId)
                     + " to CDD through tenant " + Utils.sanitizeForLog(tenantDomain));
         }
+        LOG.info("[CDD-ORG-SYNC] Queued to send to CDD. org: " + orgId + ", tenant: " + tenantDomain);
         executor.execute(() -> CDSClient.triggerOrganizationSync(payload, tenantDomain));
     }
 
@@ -151,10 +156,16 @@ public class OrganizationEventHandler extends AbstractEventHandler {
 
         CDSConfigService cdsConfigService = EventHandlerDataHolder.getCDSConfigService();
         if (cdsConfigService == null) {
+            LOG.info("[CDD-ORG-SYNC] CDD config service is null.");
             return false;
         }
+        LOG.info("[CDD-ORG-SYNC] CDD config service: " + cdsConfigService.getClass().getName() + "@" +
+                Integer.toHexString(System.identityHashCode(cdsConfigService)));
         try {
-            return cdsConfigService.isCDSEnabled(tenantDomain);
+            boolean tenantEnabled = cdsConfigService.isCDSEnabled(tenantDomain);
+            LOG.info("[CDD-ORG-SYNC] Server CDD enable: " + Utils.isCDSEnabled() + ", tenant CDD enabled: " +
+                    tenantEnabled + ", tenant: " + tenantDomain);
+            return tenantEnabled;
         } catch (CDSConfigMgtException e) {
             SyncFailureLog.organizationSyncFailed(LOG, tenantDomain, cdsEvent, orgId,
                     "The CDD config of the tenant cannot be read. " + SyncFailureLog.reasonOf(e), e);

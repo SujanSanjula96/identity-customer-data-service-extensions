@@ -48,7 +48,7 @@ public class AuthListenerServiceComponent {
         AuthEventListener authEventListener = new AuthEventListener();
         context.getBundleContext().registerService(AbstractEventHandler.class.getName(), authEventListener,
                 null);
-        LOG.debug("CDD post authentication listener activated");
+        LOG.info("[CDD-ACTIVATE] CDD post authentication listener activated.");
     }
 
     @Deactivate
@@ -68,10 +68,20 @@ public class AuthListenerServiceComponent {
     protected void setCDSConfigService(CDSConfigService cdsConfigService) {
 
         AuthListenerServiceDataHolder.setCDSConfigService(cdsConfigService);
+        LOG.info("[CDD-ACTIVATE] CDD post authentication listener: CDSConfigService is bound: " +
+                describe(cdsConfigService));
     }
 
     protected void unsetCDSConfigService(CDSConfigService cdsConfigService) {
 
         AuthListenerServiceDataHolder.setCDSConfigService(null);
+        LOG.info("[CDD-ACTIVATE] CDD post authentication listener: CDSConfigService is unbound: " +
+                describe(cdsConfigService));
+    }
+
+    private static String describe(Object service) {
+
+        return service == null ? "null" :
+                service.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(service));
     }
 }

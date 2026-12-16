@@ -50,7 +50,7 @@ public class IdentifyEventHandlerComponent {
         ctx.getBundleContext().registerService(AbstractEventHandler.class.getName(), claimEventHandler, null);
         OrganizationEventHandler organizationEventHandler = new OrganizationEventHandler();
         ctx.getBundleContext().registerService(AbstractEventHandler.class.getName(), organizationEventHandler, null);
-        log.debug("CDD EventHandlers activated successfully.");
+        log.info("[CDD-ACTIVATE] CDD EventHandlers activated successfully.");
     }
 
     @Deactivate
@@ -70,10 +70,18 @@ public class IdentifyEventHandlerComponent {
     protected void setCDSConfigService(CDSConfigService cdsConfigService) {
 
         EventHandlerDataHolder.setCDSConfigService(cdsConfigService);
+        log.info("[CDD-ACTIVATE] CDD EventHandlers: CDSConfigService is bound: " + describe(cdsConfigService));
     }
 
     protected void unsetCDSConfigService(CDSConfigService cdsConfigService) {
 
         EventHandlerDataHolder.setCDSConfigService(null);
+        log.info("[CDD-ACTIVATE] CDD EventHandlers: CDSConfigService is unbound: " + describe(cdsConfigService));
+    }
+
+    private static String describe(Object service) {
+
+        return service == null ? "null" :
+                service.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(service));
     }
 }

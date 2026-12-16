@@ -46,7 +46,7 @@ public class CDSPostAuthHandlerComponent {
         CDSPostAuthnHandler cdsPostAuthnHandler  = new CDSPostAuthnHandler();
         ctx.getBundleContext().registerService(PostAuthenticationHandler.class.getName(), cdsPostAuthnHandler,
                 null);
-        log.debug("CDD Post Authentication handler activated successfully.");
+        log.info("[CDD-ACTIVATE] CDD Post Authentication handler activated successfully.");
     }
 
     @Deactivate
@@ -65,10 +65,20 @@ public class CDSPostAuthHandlerComponent {
     protected void setCDSConfigService(CDSConfigService cdsConfigService) {
 
         CDSPostAuthHandlerDataHolder.setCDSConfigService(cdsConfigService);
+        log.info("[CDD-ACTIVATE] CDD Post Authentication handler: CDSConfigService is bound: " +
+                describe(cdsConfigService));
     }
 
     protected void unsetCDSConfigService(CDSConfigService cdsConfigService) {
 
         CDSPostAuthHandlerDataHolder.setCDSConfigService(null);
+        log.info("[CDD-ACTIVATE] CDD Post Authentication handler: CDSConfigService is unbound: " +
+                describe(cdsConfigService));
+    }
+
+    private static String describe(Object service) {
+
+        return service == null ? "null" :
+                service.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(service));
     }
 }

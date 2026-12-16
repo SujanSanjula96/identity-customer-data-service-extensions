@@ -44,11 +44,11 @@ public class CDSClientServiceComponent {
 
         String syncTarget = Utils.describeSyncTarget();
         if (syncTarget != null) {
-            LOG.debug(syncTarget);
+            LOG.info("[CDD-ACTIVATE] " + syncTarget);
+        } else {
+            LOG.info("[CDD-ACTIVATE] No CDD sync target: CDD is not enabled or no CDD URL is set.");
         }
-        if (LOG.isDebugEnabled()) {
-            LOG.debug("CDD client component is activated.");
-        }
+        LOG.info("[CDD-ACTIVATE] CDD client component is activated.");
     }
 
     @Deactivate
