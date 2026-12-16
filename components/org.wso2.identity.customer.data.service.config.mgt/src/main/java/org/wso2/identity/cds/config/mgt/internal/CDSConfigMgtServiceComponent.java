@@ -43,8 +43,11 @@ public class CDSConfigMgtServiceComponent {
     @Activate
     protected void activate(ComponentContext context) {
 
-        context.getBundleContext().registerService(CDSConfigService.class.getName(), new CDSConfigServiceImpl(),
-                null);
+        CDSConfigServiceImpl cdsConfigService = new CDSConfigServiceImpl();
+        context.getBundleContext().registerService(CDSConfigService.class.getName(), cdsConfigService, null);
+        LOG.info("[CDD-ACTIVATE] CDD config management: CDSConfigService is registered: " +
+                cdsConfigService.getClass().getName() + "@" +
+                Integer.toHexString(System.identityHashCode(cdsConfigService)));
         context.getBundleContext().registerService(ApplicationMgtListener.class.getName(),
                 new CDSApplicationShareListener(), null);
         context.getBundleContext().registerService(AuthorizedAPIManagementListener.class.getName(),
@@ -70,10 +73,13 @@ public class CDSConfigMgtServiceComponent {
     protected void setConfigurationManager(ConfigurationManager configurationManager) {
 
         CDSConfigMgtDataHolder.getInstance().setConfigurationManager(configurationManager);
+        LOG.info("[CDD-ACTIVATE] CDD config management: ConfigurationManager is bound: " +
+                (configurationManager == null ? "null" : configurationManager.getClass().getName()));
     }
 
     protected void unsetConfigurationManager(ConfigurationManager configurationManager) {
 
         CDSConfigMgtDataHolder.getInstance().setConfigurationManager(null);
+        LOG.info("[CDD-ACTIVATE] CDD config management: ConfigurationManager is unbound.");
     }
 }

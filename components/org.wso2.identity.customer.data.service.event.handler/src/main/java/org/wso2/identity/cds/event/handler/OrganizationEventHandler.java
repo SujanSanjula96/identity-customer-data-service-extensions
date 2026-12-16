@@ -159,10 +159,13 @@ public class OrganizationEventHandler extends AbstractEventHandler {
             LOG.info("[CDD-ORG-SYNC] CDD config service is null.");
             return false;
         }
+        LOG.info("[CDD-ORG-SYNC] CDD config service: " + cdsConfigService.getClass().getName() + "@" +
+                Integer.toHexString(System.identityHashCode(cdsConfigService)));
         try {
+            boolean tenantEnabled = cdsConfigService.isCDSEnabled(tenantDomain);
             LOG.info("[CDD-ORG-SYNC] Server CDD enable: " + Utils.isCDSEnabled() + ", tenant CDD enabled: " +
-                    cdsConfigService.isCDSEnabled(tenantDomain) + ", tenant: " + tenantDomain);
-            return cdsConfigService.isCDSEnabled(tenantDomain);
+                    tenantEnabled + ", tenant: " + tenantDomain);
+            return tenantEnabled;
         } catch (CDSConfigMgtException e) {
             SyncFailureLog.organizationSyncFailed(LOG, tenantDomain, cdsEvent, orgId,
                     "The CDD config of the tenant cannot be read. " + SyncFailureLog.reasonOf(e), e);
